@@ -1,0 +1,161 @@
+# Перевірка і збирання на GitHub Actions для Windows, Linux і macOS.
+#
+#   tests  — модульні тести + перевірки на справжній ОС (реальні виклики
+#            DeviceIoControl / sysfs / ioreg на віртуальних машинах GitHub),
+#            перевірка графічного інтерфейсу на справжньому Tk,
+#            текстовий режим і діагностичний звіт з кожної машини.
+#   build  — збирання виконуваних файлів і запуск ЗІБРАНОГО файлу з --diag
+#            (ловить помилки пакування PyInstaller).
+#
+# Запуск: будь-який push, pull request або вручну (Actions → build → Run workflow).
+# Готові файли та діагностичні звіти — в Artifacts відповідного запуску.
+# Якщо GitHub вилучив якийсь образ (наприклад, ubuntu-22.04 чи macos-15-intel),
+# замініть його на новіший у матриці.
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, python: "3.8" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: ubuntu-22.04, python: "3.8" }
+          - { os: ubuntu-22.04, python: "3.12" }
+          - { os: macos-14, python: "3.12" }
+    runs-on: ${{ matrix.os }}
+    env:
+      DISKID_REAL_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tk libraries and Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libtk8.6 libtcl8.6 xvfb
+      - run: python -m pip install pytest
+
+      - name: Unit tests + real-system checks
+        run: python -m pytest -v -rs
+
+      - name: GUI test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        env:
+          DISKID_GUI_TESTS: "1"
+        run: xvfb-run -a python -m pytest tests/test_gui.py -v
+
+      - name: GUI test (Windows, macOS)
+        if: runner.os != 'Linux'
+        env:
+          DISKID_GUI_TESTS: "1"
+        run: python -m pytest tests/test_gui.py -v
+
+      - name: Text mode on this machine
+        run: python -m diskid --text
+
+      - name: Diagnostic report
+        if: always()
+        run: python -m diskid --diag diag-${{ matrix.os }}-py${{ matrix.python }}.txt
+
+      - name: Check report
+        run: python tools/check_diag.py "diag-*.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-${{ matrix.os }}-py${{ matrix.python }}
+          path: diag-*.txt
+          if-no-files-found: ignore
+
+  build:
+    needs: tests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: DiskID-windows-x64
+          - os: ubuntu-22.04
+            name: DiskID-linux-x64
+          - os: macos-14
+            name: DiskID-macos-arm64
+          - os: macos-15-intel
+            name: DiskID-macos-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tk libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libtk8.6 libtcl8.6
+      - name: Check Tkinter
+        run: python -c "import tkinter; print(tkinter.TkVersion)"
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build\build_windows.bat
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: PYTHON=python bash build/build_linux.sh
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: PYTHON=python bash build/build_macos.sh
+
+      # Запуск зібраного файлу: чи всі модулі потрапили в пакет і чи працюють виклики ОС.
+      - name: Run built executable (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\DiskID.exe" `
+               -ArgumentList '--diag', "$PWD\diag-frozen-${{ matrix.name }}.txt" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Write-Error "exit code $($p.ExitCode)"; exit 1 }
+
+      - name: Run built executable (Linux)
+        if: runner.os == 'Linux'
+        run: ./dist/diskid --diag "diag-frozen-${{ matrix.name }}.txt"
+
+      - name: Run built executable (macOS)
+        if: runner.os == 'macOS'
+        run: ./dist/DiskID.app/Contents/MacOS/DiskID --diag "diag-frozen-${{ matrix.name }}.txt"
+
+      - name: Check report of built executable
+        run: python tools/check_diag.py "diag-frozen-*.txt"
+
+      - name: SHA-256 of build
+        shell: bash
+        run: |
+          cd dist
+          for f in DiskID.exe diskid DiskID-macos-*.zip; do
+            [ -f "$f" ] || continue
+            if command -v sha256sum >/dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi
+          done | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/DiskID.exe
+            dist/diskid
+            dist/DiskID-macos-*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-frozen-${{ matrix.name }}
+          path: diag-frozen-*.txt
+          if-no-files-found: ignore

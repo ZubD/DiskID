@@ -1,0 +1,27 @@
+# -*- coding: utf-8 -*-
+# Метадані DiskID.exe (вкладка «Подробиці» у властивостях файлу).
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 1, 2, 0),
+    prodvers=(1, 1, 2, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable('042204B0', [
+        StringStruct('FileDescription', 'Ідентифікатор носіїв: марка, модель, серійний номер'),
+        StringStruct('FileVersion', '1.1.2'),
+        StringStruct('InternalName', 'DiskID'),
+        StringStruct('OriginalFilename', 'DiskID.exe'),
+        StringStruct('ProductName', 'DiskID'),
+        StringStruct('ProductVersion', '1.1.2')
+      ])
+    ]),
+    VarFileInfo([VarStruct('Translation', [0x0422, 1200])])
+  ]
+)
