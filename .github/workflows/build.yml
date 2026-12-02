@@ -1,15 +1,16 @@
-# Перевірка і збирання на GitHub Actions для Windows, Linux і macOS.
+# Перевірка і збирання на GitHub Actions для Windows і Linux.
 #
 #   tests  — модульні тести + перевірки на справжній ОС (реальні виклики
-#            DeviceIoControl / sysfs / ioreg на віртуальних машинах GitHub),
+#            DeviceIoControl / sysfs на віртуальних машинах GitHub),
 #            перевірка графічного інтерфейсу на справжньому Tk,
 #            текстовий режим і діагностичний звіт з кожної машини.
-#   build  — збирання виконуваних файлів і запуск ЗІБРАНОГО файлу з --diag
-#            (ловить помилки пакування PyInstaller).
+#   build  — збирання виконуваних файлів (Windows .exe; Linux — файл, .deb і .rpm),
+#            запуск ЗІБРАНОГО файлу з --diag, встановлення пакетів .deb (Ubuntu)
+#            і .rpm (контейнер Fedora) з перевіркою запуску та видалення.
 #
 # Запуск: будь-який push, pull request або вручну (Actions → build → Run workflow).
 # Готові файли та діагностичні звіти — в Artifacts відповідного запуску.
-# Якщо GitHub вилучив якийсь образ (наприклад, ubuntu-22.04 чи macos-15-intel),
+# Якщо GitHub вилучив якийсь образ (наприклад, ubuntu-22.04),
 # замініть його на новіший у матриці.
 name: build
 
@@ -29,7 +30,6 @@ jobs:
           - { os: windows-latest, python: "3.12" }
           - { os: ubuntu-22.04, python: "3.8" }
           - { os: ubuntu-22.04, python: "3.12" }
-          - { os: macos-14, python: "3.12" }
     runs-on: ${{ matrix.os }}
     env:
       DISKID_REAL_TESTS: "1"
@@ -52,8 +52,8 @@ jobs:
           DISKID_GUI_TESTS: "1"
         run: xvfb-run -a python -m pytest tests/test_gui.py -v
 
-      - name: GUI test (Windows, macOS)
-        if: runner.os != 'Linux'
+      - name: GUI test (Windows)
+        if: runner.os == 'Windows'
         env:
           DISKID_GUI_TESTS: "1"
         run: python -m pytest tests/test_gui.py -v
@@ -85,10 +85,6 @@ jobs:
             name: DiskID-windows-x64
           - os: ubuntu-22.04
             name: DiskID-linux-x64
-          - os: macos-14
-            name: DiskID-macos-arm64
-          - os: macos-15-intel
-            name: DiskID-macos-x86_64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -110,9 +106,33 @@ jobs:
         if: runner.os == 'Linux'
         run: PYTHON=python bash build/build_linux.sh
 
-      - name: Build (macOS)
-        if: runner.os == 'macOS'
-        run: PYTHON=python bash build/build_macos.sh
+      - name: Packages .deb and .rpm (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y rpm
+          bash build/package_linux.sh
+
+      # Справжнє встановлення пакетів: .deb — на цій Ubuntu, .rpm — у контейнері Fedora.
+      - name: Install and run .deb (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./dist/diskid_*_amd64.deb
+          diskid --version
+          diskid --diag diag-frozen-deb.txt
+          test -f /usr/share/applications/diskid.desktop
+          sudo apt-get remove -y diskid
+          test ! -e /usr/bin/diskid
+
+      - name: Install and run .rpm (Fedora container)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -euo pipefail -c '
+            dnf install -y -q ./dist/diskid-*.x86_64.rpm
+            diskid --version
+            diskid --diag diag-frozen-rpm.txt
+            test -f /usr/share/applications/diskid.desktop
+            dnf remove -y -q diskid
+            test ! -e /usr/bin/diskid'
 
       # Запуск зібраного файлу: чи всі модулі потрапили в пакет і чи працюють виклики ОС.
       - name: Run built executable (Windows)
@@ -127,10 +147,6 @@ jobs:
         if: runner.os == 'Linux'
         run: ./dist/diskid --diag "diag-frozen-${{ matrix.name }}.txt"
 
-      - name: Run built executable (macOS)
-        if: runner.os == 'macOS'
-        run: ./dist/DiskID.app/Contents/MacOS/DiskID --diag "diag-frozen-${{ matrix.name }}.txt"
-
       - name: Check report of built executable
         run: python tools/check_diag.py "diag-frozen-*.txt"
 
@@ -138,9 +154,9 @@ jobs:
         shell: bash
         run: |
           cd dist
-          for f in DiskID.exe diskid DiskID-macos-*.zip; do
+          for f in DiskID.exe diskid diskid_*_amd64.deb diskid-*.x86_64.rpm; do
             [ -f "$f" ] || continue
-            if command -v sha256sum >/dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi
+            sha256sum "$f"
           done | tee SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v4
@@ -149,7 +165,8 @@ jobs:
           path: |
             dist/DiskID.exe
             dist/diskid
-            dist/DiskID-macos-*.zip
+            dist/diskid_*_amd64.deb
+            dist/diskid-*.x86_64.rpm
             dist/SHA256SUMS.txt
           if-no-files-found: error
 

@@ -1,4 +1,4 @@
-"""Генерує значок програми (assets/icon.png, .ico, .icns) і diskid/icon.py.
+"""Генерує значок програми (assets/icon.png, .ico) і diskid/icon.py.
 
 Потрібен Pillow: pip install pillow. Запуск: python tools/make_icon.py
 """
@@ -38,10 +38,6 @@ def main():
     big.resize((256, 256), Image.LANCZOS).save(os.path.join(ASSETS, "icon.png"))
     big.save(os.path.join(ASSETS, "icon.ico"),
              sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-    try:
-        big.save(os.path.join(ASSETS, "icon.icns"))
-    except Exception as exc:  # запис ICNS підтримується не всіма збірками Pillow
-        print("icon.icns не створено:", exc)
     buf = io.BytesIO()
     big.resize((64, 64), Image.LANCZOS).save(buf, format="PNG", optimize=True)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")

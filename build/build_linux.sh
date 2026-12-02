@@ -19,4 +19,4 @@ PY=build/.venv/bin/python
     --name diskid diskid_app.py
 
 echo "Готово: dist/diskid"
-echo "Ярлик для меню: скопіюйте assets/diskid.desktop у ~/.local/share/applications/ і вкажіть шлях до файлу."
+echo "Пакети .deb і .rpm: bash build/package_linux.sh"

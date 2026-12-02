@@ -1,4 +1,4 @@
-"""Діагностичний звіт для всіх трьох ОС на штучних даних."""
+"""Діагностичний звіт для Windows і Linux на штучних даних."""
 import plistlib
 import sys
 import types
@@ -6,7 +6,6 @@ import types
 import pytest
 
 import diskid.diagnostics as diag
-from diskid.backend_macos import MacBackend
 from diskid.diagnostics import ERROR_MARK, PRIVACY_NOTE, collect, hexdump, save_report
 
 
@@ -53,13 +52,15 @@ def test_linux_report(tmp_path):
 def test_windows_report(monkeypatch):
     from tests.test_windows_flow import make_backend
 
-    def fake_run(args, **kw):
-        return types.SimpleNamespace(returncode=0, stderr=b"", stdout=(
+    def fake_run_command(args, timeout=30, **kw):
+        # Підміняємо лише запуск PowerShell програмою, а не subprocess.run для всієї системи:
+        # модуль platform у Windows сам викликає subprocess (команду «ver»).
+        return 0, (
             '{"Win32_DiskDrive":[{"Index":1,"SerialNumber":"60A44C3FACC9E3B1B9C70B5D"}],'
             '"MSFT_PhysicalDisk":[],"PnP":[{"PNPDeviceID":"USB\\\\VID_0951&PID_1666\\\\X"}]}'
-        ).encode())
+        ).encode(), b""
 
-    monkeypatch.setattr(diag.subprocess, "run", fake_run)
+    monkeypatch.setattr(diag, "run_command", fake_run_command)
     text = collect(make_backend())
     assert ERROR_MARK not in text
     assert "--- \\\\.\\PhysicalDrive1" in text
@@ -72,28 +73,3 @@ def test_windows_report(monkeypatch):
     assert '"Win32_DiskDrive": [' in text               # JSON відформатовано
     assert "Windows: дерево PnP дисків (CfgMgr32)" in text
     assert "USB\\\\VID_0951&PID_1666\\\\E0D55E6CE785199A0F2B1C3D" in text  # ланцюжок предків
-
-
-def test_macos_report(monkeypatch):
-    import tests.test_macos as tm
-
-    outputs = {
-        "IOBlockStorageDevice": plistlib.dumps(tm.BLOCK),
-        "IOUSBHostDevice": plistlib.dumps(tm.USB),
-        "list": tm.DISKUTIL,
-        "info": plistlib.dumps({"MediaName": "x", "TotalSize": 1}),
-        "sw_vers": b"ProductName: macOS\nProductVersion: 15.1\n",
-        "system_profiler": b'{"SPUSBHostDataType": []}',
-    }
-
-    def fake(self, args, timeout=20):
-        for key, value in outputs.items():
-            if key in args or key in args[0]:
-                return 0, value, b""
-        return 1, b"", b"unexpected"
-
-    monkeypatch.setattr(MacBackend, "_run_full", fake)
-    text = collect(MacBackend())
-    assert ERROR_MARK not in text
-    assert "60A44C3FACC9E3B1B9C70B5D" in text and "ProductVersion: 15.1" in text
-    assert "diskutil info -plist disk4" in text

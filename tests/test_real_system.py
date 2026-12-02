@@ -1,7 +1,7 @@
-"""Перевірки на справжній ОС (реальні виклики DeviceIoControl / sysfs / ioreg).
+"""Перевірки на справжній ОС (реальні виклики DeviceIoControl / sysfs).
 
 Вмикаються змінною середовища DISKID_REAL_TESTS=1 — її встановлює CI
-на віртуальних машинах Windows, Linux і macOS. Локально:
+на віртуальних машинах Windows і Linux. Локально:
     DISKID_REAL_TESTS=1 python -m pytest tests/test_real_system.py -v
 """
 import os
@@ -12,8 +12,12 @@ import pytest
 from diskid.backends import get_backend
 from diskid.diagnostics import ERROR_MARK, collect
 
-pytestmark = pytest.mark.skipif(os.environ.get("DISKID_REAL_TESTS") != "1",
-                                reason="перевірки на справжній ОС вимкнено")
+pytestmark = [
+    pytest.mark.skipif(os.environ.get("DISKID_REAL_TESTS") != "1",
+                       reason="перевірки на справжній ОС вимкнено"),
+    pytest.mark.skipif(not (sys.platform.startswith("win") or sys.platform.startswith("linux")),
+                       reason="підтримуються лише Windows і Linux"),
+]
 
 
 @pytest.fixture(scope="module")
@@ -39,8 +43,6 @@ def test_system_volume_mapped(devices):
     if sys.platform.startswith("win"):
         system_drive = os.environ.get("SystemDrive", "C:").upper()
         assert any(v.upper().startswith(system_drive) for v in vols), vols
-    elif sys.platform == "darwin":
-        assert any(v.startswith("/") for v in vols), vols
     else:
         assert any(v == "/" or v.startswith("/ ") for v in vols), vols
 

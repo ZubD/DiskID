@@ -208,18 +208,19 @@ def make_backend(with_cfgmgr=True):
 
 
 def fake_powershell(calls):
-    def fake_run(args, **kw):
+    """Підміна diskid.diagnostics.run_command (лише запуски PowerShell програмою)."""
+    def fake_run_command(args, timeout=30, **kw):
         calls.append(args)
         out = ('\ufeff[{"Index":4,"Model":"General USB Flash Disk USB Device","SerialNumber":"",'
                '"PNPDeviceID":"USBSTOR\\\\DISK&VEN_GENERAL&PROD_USB_FLASH_DISK&REV_1100\\\\'
                '0401396ECA4ADF63&0","InterfaceType":"USB","Size":7811891200}]')
-        return types.SimpleNamespace(returncode=0, stdout=out.encode("utf-8"), stderr=b"")
-    return fake_run
+        return 0, out.encode("utf-8"), b""
+    return fake_run_command
 
 
 def test_scan_flow_with_pnp_tree(monkeypatch):
     calls = []
-    monkeypatch.setattr(diag.subprocess, "run", fake_powershell(calls))
+    monkeypatch.setattr(diag, "run_command", fake_powershell(calls))
     b = make_backend()
     devs = {d.path: d for d in b.scan()}
 
@@ -251,7 +252,7 @@ def test_scan_flow_with_pnp_tree(monkeypatch):
 
 def test_scan_flow_without_cfgmgr_falls_back(monkeypatch):
     calls = []
-    monkeypatch.setattr(diag.subprocess, "run", fake_powershell(calls))
+    monkeypatch.setattr(diag, "run_command", fake_powershell(calls))
     b = make_backend(with_cfgmgr=False)
     devs = {d.path: d for d in b.scan()}
     k = devs[r"\\.\PhysicalDrive1"]

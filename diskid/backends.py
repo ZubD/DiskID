@@ -12,11 +12,11 @@ def get_backend():
     if sys.platform.startswith("win"):
         from .backend_windows import WindowsBackend
         return WindowsBackend()
-    if sys.platform == "darwin":
-        from .backend_macos import MacBackend
-        return MacBackend()
-    from .backend_linux import LinuxBackend
-    return LinuxBackend()
+    if sys.platform.startswith("linux"):
+        from .backend_linux import LinuxBackend
+        return LinuxBackend()
+    raise RuntimeError("DiskID підтримує лише Windows 10/11 і Linux (поточна ОС: %s)."
+                       % sys.platform)
 
 
 def _demo_devices() -> List[Device]:

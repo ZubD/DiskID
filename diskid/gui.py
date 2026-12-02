@@ -88,7 +88,7 @@ class App:
         mono = tkfont.nametofont("TkFixedFont").actual("family")
         if sys.platform.startswith("win"):
             base, mono = "Segoe UI", "Consolas"
-        b = 13 if sys.platform == "darwin" else 11
+        b = 11
         self.f_h1 = tkfont.Font(family=base, size=b + 4, weight="bold")
         self.f_title = tkfont.Font(family=base, size=b + 2, weight="bold")
         self.f_body = tkfont.Font(family=base, size=b)
@@ -155,10 +155,7 @@ class App:
             self.canvas.yview_scroll(units, "units")
 
     def _wheel(self, e):
-        if sys.platform == "darwin":
-            self._scroll(-e.delta)
-        else:
-            self._scroll(-3 if e.delta > 0 else 3)
+        self._scroll(-3 if e.delta > 0 else 3)
 
     # -- дані -------------------------------------------------------------
     def _drain(self):

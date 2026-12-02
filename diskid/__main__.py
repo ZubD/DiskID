@@ -78,7 +78,11 @@ def main(argv=None) -> int:
     args, _unknown = parser.parse_known_args(argv)
 
     from .backends import DemoBackend, get_backend
-    backend = DemoBackend() if args.demo else get_backend()
+    try:
+        backend = DemoBackend() if args.demo else get_backend()
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     if args.diag is not None:
         from .diagnostics import collect, default_filename, save_report

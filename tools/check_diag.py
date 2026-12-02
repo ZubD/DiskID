@@ -24,7 +24,15 @@ def check(path: str) -> bool:
     return not problems
 
 
+def _utf8_stdout():
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+
 def main(argv) -> int:
+    _utf8_stdout()
     paths = [p for pattern in argv for p in glob.glob(pattern)]
     if not paths:
         print("Звіти не знайдено:", argv)

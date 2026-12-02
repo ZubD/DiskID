@@ -1,7 +1,7 @@
 """Перевірка графічного інтерфейсу на справжньому Tk (демонстраційні дані).
 
 Вмикається змінною DISKID_GUI_TESTS=1 (потрібен дисплей; у Linux без дисплея —
-через xvfb-run). У CI запускається на Windows, Linux і macOS.
+через xvfb-run). У CI запускається на Windows і Linux.
 """
 import os
 import time

@@ -5,7 +5,7 @@ r"""Windows 10/11: запити до драйвера накопичувача �
 
 Серійний номер USB-носія береться з ідентифікатора батьківського USB-пристрою
 в дереві PnP (CfgMgr32: USB\VID_xxxx&PID_xxxx\<серійний номер>) — так само,
-як у USBDeview і в Linux/macOS. Відповідь драйвера накопичувача
+як у USBDeview і в Linux. Відповідь драйвера накопичувача
 (STORAGE_DEVICE_DESCRIPTOR) для USB-флешок часто містить інший, внутрішній
 номер контролера (наприклад, «0000000005»).
 Резервне джерело — WMI (клас Win32_DiskDrive) через PowerShell.
@@ -280,7 +280,7 @@ def build_device(number: int, desc: Optional[dict], size: int, volumes: List[str
     desc_serial = clean(desc.get("serial"))
     generated = False
     if usb is not None:
-        # USB-носій: основний номер — з USB-дескриптора (як у USBDeview, Linux, macOS)
+        # USB-носій: основний номер — з USB-дескриптора (як у USBDeview і в Linux)
         d.bus = "USB"
         d.external = True
         serial = usb.get("serial", "")
